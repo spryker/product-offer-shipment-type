@@ -35,7 +35,9 @@ class ProductOfferFilter implements ProductOfferFilterInterface
         $errorTransfers = $productOfferShipmentTypeCollectionResponseTransfer->getErrors();
         $erroredEntityIdentifiers = $this->errorExtractor->extractEntityIdentifiersFromErrorTransfers($errorTransfers);
 
+        /** @var \ArrayObject<array-key, \Generated\Shared\Transfer\ProductOfferTransfer> $validProductOfferTransfers */
         $validProductOfferTransfers = new ArrayObject();
+        /** @var \ArrayObject<array-key, \Generated\Shared\Transfer\ProductOfferTransfer> $invalidProductOfferTransfers */
         $invalidProductOfferTransfers = new ArrayObject();
 
         foreach ($productOfferShipmentTypeCollectionResponseTransfer->getProductOffers() as $entityIdentifier => $productOfferTransfer) {
