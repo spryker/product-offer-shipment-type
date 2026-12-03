@@ -62,11 +62,15 @@ class ProductOfferShipmentTypeReader implements ProductOfferShipmentTypeReaderIn
 
         $productOfferIdsChunks = array_chunk(
             $productOfferIds,
-            $this->productOfferShipmentTypeConfig->getProductOfferShipmentTypeReadBatchSize(),
+            max(1, $this->productOfferShipmentTypeConfig->getProductOfferShipmentTypeReadBatchSize()),
         );
 
         foreach ($productOfferIdsChunks as $productOfferIdsChunk) {
             $productOfferShipmentTypeCollectionTransfer = $this->getProductOfferShipmentTypeCollectionTransfer($productOfferIdsChunk);
+            if ($productOfferShipmentTypeCollectionTransfer->getProductOfferShipmentTypes()->count() === 0) {
+                // Empty ID lists below would mean "no filter" and load all product offers and shipment types.
+                continue;
+            }
 
             $productOfferShipmentTypeCollectionTransfer = $this->productOfferReader->getProductOffersForProductOfferShipmentTypeCollection(
                 $productOfferShipmentTypeCollectionTransfer,

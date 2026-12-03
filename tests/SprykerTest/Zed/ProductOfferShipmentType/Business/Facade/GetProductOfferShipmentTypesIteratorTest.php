@@ -9,10 +9,14 @@ namespace SprykerTest\Zed\ProductOfferShipmentType\Business\Facade;
 
 use Codeception\Test\Unit;
 use Generated\Shared\Transfer\ProductConcreteTransfer;
+use Generated\Shared\Transfer\ProductOfferCriteriaTransfer;
 use Generated\Shared\Transfer\ProductOfferShipmentTypeIteratorConditionsTransfer;
 use Generated\Shared\Transfer\ProductOfferShipmentTypeIteratorCriteriaTransfer;
 use Generated\Shared\Transfer\ProductOfferTransfer;
 use Generated\Shared\Transfer\ShipmentTypeTransfer;
+use Spryker\Zed\ProductOfferShipmentType\Dependency\Facade\ProductOfferShipmentTypeToProductOfferFacadeInterface;
+use Spryker\Zed\ProductOfferShipmentType\Dependency\Facade\ProductOfferShipmentTypeToShipmentTypeFacadeInterface;
+use Spryker\Zed\ProductOfferShipmentType\ProductOfferShipmentTypeDependencyProvider;
 use SprykerTest\Zed\ProductOfferShipmentType\ProductOfferShipmentTypeBusinessTester;
 
 /**
@@ -72,6 +76,95 @@ class GetProductOfferShipmentTypesIteratorTest extends Unit
         // Assert
         $productOfferShipmentTypeTransfers = $this->getProductOfferTransfers($iterator);
         $this->assertCount(0, $productOfferShipmentTypeTransfers);
+    }
+
+    public function testDoesNotReadProductOffersAndShipmentTypesWhenChunkHasNoProductOfferShipmentTypeRelations(): void
+    {
+        // Arrange
+        $productOfferTransfer = $this->tester->haveProductOffer();
+        $this->tester->haveShipmentType();
+
+        $productOfferFacadeMock = $this->createMock(ProductOfferShipmentTypeToProductOfferFacadeInterface::class);
+        $productOfferFacadeMock->expects($this->never())->method('get');
+        $this->tester->setDependency(ProductOfferShipmentTypeDependencyProvider::FACADE_PRODUCT_OFFER, $productOfferFacadeMock);
+
+        $shipmentTypeFacadeMock = $this->createMock(ProductOfferShipmentTypeToShipmentTypeFacadeInterface::class);
+        $shipmentTypeFacadeMock->expects($this->never())->method('getShipmentTypeCollection');
+        $this->tester->setDependency(ProductOfferShipmentTypeDependencyProvider::FACADE_SHIPMENT_TYPE, $shipmentTypeFacadeMock);
+
+        $iterableProductOfferShipmentTypeConditionsTransfer = (new ProductOfferShipmentTypeIteratorConditionsTransfer())
+            ->addIdProductOffer($productOfferTransfer->getIdProductOfferOrFail());
+        $iterableProductOfferShipmentTypeCriteriaTransfer = (new ProductOfferShipmentTypeIteratorCriteriaTransfer())
+            ->setProductOfferShipmentTypeIteratorConditions($iterableProductOfferShipmentTypeConditionsTransfer);
+
+        // Act
+        $batches = iterator_to_array(
+            $this->tester->getFacade()->getProductOfferShipmentTypesIterator($iterableProductOfferShipmentTypeCriteriaTransfer),
+            false,
+        );
+
+        // Assert
+        $this->assertSame([], $batches);
+    }
+
+    public function testReturnsProductOfferShipmentTypeTransfersWhenReadBatchSizeIsNotPositive(): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod('getProductOfferShipmentTypeReadBatchSize', 0);
+
+        $productOfferTransfer = $this->tester->haveProductOffer();
+        $shipmentTypeTransfer = $this->tester->haveShipmentType();
+        $this->tester->haveProductOfferShipmentType($productOfferTransfer, $shipmentTypeTransfer);
+
+        $iterableProductOfferShipmentTypeConditionsTransfer = (new ProductOfferShipmentTypeIteratorConditionsTransfer())
+            ->addIdProductOffer($productOfferTransfer->getIdProductOfferOrFail());
+        $iterableProductOfferShipmentTypeCriteriaTransfer = (new ProductOfferShipmentTypeIteratorCriteriaTransfer())
+            ->setProductOfferShipmentTypeIteratorConditions($iterableProductOfferShipmentTypeConditionsTransfer);
+
+        // Act
+        $iterator = $this->tester->getFacade()
+            ->getProductOfferShipmentTypesIterator($iterableProductOfferShipmentTypeCriteriaTransfer);
+
+        // Assert
+        $this->assertCount(1, $this->getProductOfferTransfers($iterator));
+    }
+
+    public function testReadsProductOffersOnlyByIdsOfChunkProductOffersWithShipmentTypeRelations(): void
+    {
+        // Arrange
+        $productOfferTransfer = $this->tester->haveProductOffer();
+        $productOfferWithoutRelationTransfer = $this->tester->haveProductOffer();
+        $shipmentTypeTransfer = $this->tester->haveShipmentType();
+        $this->tester->haveProductOfferShipmentType($productOfferTransfer, $shipmentTypeTransfer);
+
+        $productOfferFacade = $this->tester->getLocator()->productOffer()->facade();
+        $requestedProductOfferIds = [];
+        $productOfferFacadeMock = $this->createMock(ProductOfferShipmentTypeToProductOfferFacadeInterface::class);
+        $productOfferFacadeMock->method('get')->willReturnCallback(
+            function (ProductOfferCriteriaTransfer $productOfferCriteriaTransfer) use ($productOfferFacade, &$requestedProductOfferIds) {
+                $requestedProductOfferIds[] = $productOfferCriteriaTransfer->getProductOfferConditionsOrFail()->getProductOfferIds();
+
+                return $productOfferFacade->get($productOfferCriteriaTransfer);
+            },
+        );
+        $this->tester->setDependency(ProductOfferShipmentTypeDependencyProvider::FACADE_PRODUCT_OFFER, $productOfferFacadeMock);
+
+        $iterableProductOfferShipmentTypeConditionsTransfer = (new ProductOfferShipmentTypeIteratorConditionsTransfer())
+            ->setProductOfferIds([
+                $productOfferTransfer->getIdProductOfferOrFail(),
+                $productOfferWithoutRelationTransfer->getIdProductOfferOrFail(),
+            ]);
+        $iterableProductOfferShipmentTypeCriteriaTransfer = (new ProductOfferShipmentTypeIteratorCriteriaTransfer())
+            ->setProductOfferShipmentTypeIteratorConditions($iterableProductOfferShipmentTypeConditionsTransfer);
+
+        // Act
+        $productOfferShipmentTypeTransfers = $this->getProductOfferTransfers(
+            $this->tester->getFacade()->getProductOfferShipmentTypesIterator($iterableProductOfferShipmentTypeCriteriaTransfer),
+        );
+
+        // Assert
+        $this->assertSame([[$productOfferTransfer->getIdProductOfferOrFail()]], $requestedProductOfferIds);
+        $this->assertCount(1, $productOfferShipmentTypeTransfers);
     }
 
     public function testReturnsProductOfferShipmentTransfersInBatches(): void
